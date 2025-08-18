@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>Submarine Rescue — v3</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="hud">
+    <div class="stat"><strong>Fase:</strong> <span id="wave">1</span></div>
+    <div class="stat"><strong>Pontos:</strong> <span id="score">0</span></div>
+    <div class="stat"><strong>Resgatados:</strong> <span id="rescued">0</span></div>
+    <div class="stat"><strong>Destruídos:</strong> <span id="destroyed">0</span></div>
+    <div id="oxygenBar"><div id="oxygenFill"></div></div>
+    <div id="powerups"><span id="powerupText"></span></div>
+    <div class="buttons">
+      <button id="btnStart">Iniciar</button>
+      <button id="btnPause">Pausar</button>
+      <button id="btnSound">Som: ON</button>
+    </div>
+  </div>
+
+  <canvas id="game"></canvas>
+
+  <div id="mobileControls">
+    <div id="joystick"><div id="stick"></div></div>
+    <button id="btnFire">Fogo</button>
+  </div>
+
+  <!-- Audio (opcional; se não tiver os .wav, pode remover estas tags) -->
+  <audio id="sndSonar" src="assets/sounds/sonar.wav" preload="auto" loop></audio>
+  <audio id="sndTorpedo" src="assets/sounds/torpedo.wav" preload="auto"></audio>
+  <audio id="sndExplosion" src="assets/sounds/explosion.wav" preload="auto"></audio>
+  <audio id="sndRescue" src="assets/sounds/rescue.wav" preload="auto"></audio>
+  <audio id="sndOxygen" src="assets/sounds/oxygen.wav" preload="auto"></audio>
+
+  <!-- Overlay de ranking / fim de jogo -->
+  <div id="overlay" class="hidden">
+    <div class="panel">
+      <h2 id="ovTitle">Fim de Jogo</h2>
+      <p id="ovStats"></p>
+      <div id="ovInput" class="hidden">
+        <label>Seu nome para o ranking:</label>
+        <input id="playerName" maxlength="20" placeholder="Ex: Renato"/>
+        <button id="btnSaveScore">Salvar</button>
+      </div>
+      <h3>Ranking Local</h3>
+      <ol id="rankList"></ol>
+      <div class="row">
+        <button id="btnRestart">Reiniciar</button>
+        <button id="btnClose">Fechar</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/game.js"></script>
+</body>
+</html>
