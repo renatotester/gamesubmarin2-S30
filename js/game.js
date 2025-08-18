@@ -1,4 +1,4 @@
-// Submarine Rescue — v3 (Waves + Boss + Particles + PowerUps + Ranking)
+// Submarine Rescue — v3 (ajustada): sonar por WebAudio + player preto com S30 legível + inimigos/mergulhadores melhorados
 (() => {
   const canvas = document.getElementById('game');
   const ctx = canvas.getContext('2d');
@@ -38,35 +38,57 @@
   const btnSaveScore = document.getElementById('btnSaveScore');
   const playerNameInput = document.getElementById('playerName');
 
-  // Audio
-  const sndSonar = document.getElementById('sndSonar');
+  // Sons por arquivo (opcionais)
   const sndTorpedo = document.getElementById('sndTorpedo');
   const sndExplosion = document.getElementById('sndExplosion');
   const sndRescue = document.getElementById('sndRescue');
   const sndOxygen = document.getElementById('sndOxygen');
-  let soundOn = true;
 
+  // WebAudio para sonar (ping em intervalos)
+  let audioCtx = null;
+  let sonarTimer = null;
+  function initAudioCtx() {
+    if (!audioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      audioCtx = new AC();
+    }
+  }
+  function sonarPing() {
+    if (!audioCtx) return;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = 'sine';
+    const now = audioCtx.currentTime;
+    osc.frequency.setValueAtTime(800, now);
+    osc.frequency.exponentialRampToValueAtTime(400, now + 0.6);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(0.3, now + 0.05);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.6);
+    osc.connect(gain).connect(audioCtx.destination);
+    osc.start(now);
+    osc.stop(now + 0.62);
+  }
+  let soundOn = true;
   btnSound.addEventListener('click', () => {
     soundOn = !soundOn;
     btnSound.textContent = `Som: ${soundOn ? 'ON' : 'OFF'}`;
-    if (!soundOn) { try { sndSonar.pause(); sndSonar.currentTime = 0; } catch(e){} }
-    else if (running) { try { sndSonar.play(); } catch(e){} }
+    if (!soundOn && sonarTimer) { clearInterval(sonarTimer); sonarTimer = null; }
   });
 
-  // World
+  // Mundo
   const surfaceHeight = 60 * dpr;
   const friction = 0.92;
 
-  // Player
+  // Player (menor, preto, com S30)
   const player = {
-    x: 200 * dpr, y: 200 * dpr, w: 84 * dpr, h: 30 * dpr,
+    x: 200 * dpr, y: 200 * dpr, w: 70 * dpr, h: 24 * dpr,
     vx: 0, vy: 0, speed: 0.9 * dpr, dir: 1,
     ox: 100, oxMax: 100,
     fireCooldown: 0, fireRateMs: 180,
     doubleShot: false, doubleShotTimer: 0,
   };
 
-  // State
+  // Estado
   let score = 0, rescued = 0, killCount = 0;
   let running = false, paused = false;
   let lastTime = 0;
@@ -77,7 +99,7 @@
   let toKillThisWave = 10;
   let boss = null;
 
-  // Mobile controls
+  // Mobile
   const mobile = {
     joystick: document.getElementById('joystick'),
     stick: document.getElementById('stick'),
@@ -108,19 +130,11 @@
     powerupText.textContent = player.doubleShot ? `Tiro Duplo: ${Math.ceil(player.doubleShotTimer/1000)}s` : '';
   }
 
-  // Visual helpers
+  // VISUAL
   function drawSurfaceAndSeabed() {
-    // água
-    ctx.fillStyle = '#073047';
-    ctx.fillRect(0, 0, W, H);
-
-    // superfície
-    ctx.fillStyle = '#2fb1e2';
-    ctx.fillRect(0, 0, W, surfaceHeight);
-
-    // ondas
-    ctx.strokeStyle = 'rgba(255,255,255,0.25)';
-    ctx.lineWidth = 2 * dpr;
+    ctx.fillStyle = '#073047'; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = '#2fb1e2'; ctx.fillRect(0, 0, W, surfaceHeight);
+    ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.lineWidth = 2 * dpr;
     ctx.beginPath();
     const amp = 6 * dpr, waveLen = 140 * dpr;
     for (let x = 0; x <= W; x += 8 * dpr) {
@@ -128,36 +142,24 @@
       if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
     }
     ctx.stroke();
-
-    // fundo areia
     const seabedTop = H - 80 * dpr;
     const grad = ctx.createLinearGradient(0, seabedTop, 0, H);
-    grad.addColorStop(0, '#3b2f2f');
-    grad.addColorStop(1, '#5a463b');
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, seabedTop, W, H - seabedTop);
-
-    // algas simples
+    grad.addColorStop(0, '#3b2f2f'); grad.addColorStop(1, '#5a463b');
+    ctx.fillStyle = grad; ctx.fillRect(0, seabedTop, W, H - seabedTop);
     const t = Date.now() * 0.001;
     ctx.fillStyle = '#1f6a4f';
     for (let i=0;i<8;i++){
       const x = (i+0.5) * (W/8);
       const sway = Math.sin(t + i)*6*dpr;
-      ctx.beginPath();
-      ctx.moveTo(x, H);
+      ctx.beginPath(); ctx.moveTo(x, H);
       ctx.quadraticCurveTo(x + sway, seabedTop + 20*dpr, x, seabedTop - 30*dpr);
       ctx.quadraticCurveTo(x - sway, seabedTop - 60*dpr, x, seabedTop - 80*dpr);
-      ctx.lineWidth = 6*dpr;
-      ctx.strokeStyle = '#2a8a68';
-      ctx.stroke();
+      ctx.lineWidth = 6*dpr; ctx.strokeStyle = '#2a8a68'; ctx.stroke();
     }
   }
-
   function roundedCapsule(x, y, w, h, r) {
-    if (w < 2*r) r = w/2;
-    if (h < 2*r) r = h/2;
-    ctx.beginPath();
-    ctx.moveTo(x+r, y);
+    if (w < 2*r) r = w/2; if (h < 2*r) r = h/2;
+    ctx.beginPath(); ctx.moveTo(x+r, y);
     ctx.arcTo(x+w, y, x+w, y+h, r);
     ctx.arcTo(x+w, y+h, x, y+h, r);
     ctx.arcTo(x, y+h, x, y, r);
@@ -165,105 +167,112 @@
     ctx.closePath();
   }
 
-  function drawSubmarine(s, primary='#f5d142', accent='#b88c1a') {
+  // Player sub menor, preto, com S30 sempre legível
+  function drawPlayerSub(s) {
     ctx.save();
     ctx.translate(s.x, s.y);
     ctx.scale(s.dir, 1);
-
     const w = s.w, h = s.h;
-    // corpo em cápsula
-    ctx.fillStyle = primary;
-    roundedCapsule(-w/2, -h/2, w, h, 14*dpr);
-    ctx.fill();
 
-    // cabine com periscópio
-    ctx.fillStyle = '#2d3e50';
-    roundedCapsule(-w*0.1, -h*0.78, w*0.32, h*0.55, 8*dpr); ctx.fill();
-    ctx.fillStyle = accent;
+    // corpo principal
+    ctx.fillStyle = '#111';
+    roundedCapsule(-w/2, -h/2, w, h, 10*dpr); ctx.fill();
+
+    // torre + periscópio
+    ctx.fillStyle = '#1b1b1b';
+    roundedCapsule(-w*0.1, -h*0.9, w*0.25, h*0.55, 6*dpr); ctx.fill();
     ctx.fillRect(w*0.02, -h*1.05, 3*dpr, h*0.35);
-    ctx.beginPath(); ctx.arc(w*0.02, -h*1.08, 5*dpr, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc(w*0.02, -h*1.08, 4*dpr, 0, Math.PI*2); ctx.fill();
 
-    // barbatanas
-    ctx.fillStyle = accent;
-    roundedCapsule(-w*0.45, 0, w*0.12, h*0.5, 6*dpr); ctx.fill(); // traseira
-    roundedCapsule(w*0.1, h*0.35, w*0.22, h*0.18, 6*dpr); ctx.fill(); // inferior
+    // barbatanas discretas
+    ctx.fillStyle = '#222';
+    roundedCapsule(-w*0.46, 0, w*0.12, h*0.5, 5*dpr); ctx.fill(); // traseira
+    roundedCapsule(w*0.1, h*0.35, w*0.20, h*0.18, 5*dpr); ctx.fill(); // inferior
 
     // canhão frontal
-    ctx.fillStyle = accent;
-    roundedCapsule(w*0.35, -3*dpr, 18*dpr, 6*dpr, 3*dpr); ctx.fill();
+    ctx.fillStyle = '#2a2a2a';
+    roundedCapsule(w*0.35, -2*dpr, 16*dpr, 6*dpr, 3*dpr); ctx.fill();
+
+    // texto S30 (neutraliza o flip para manter legível)
+    ctx.save();
+    ctx.scale(1/s.dir, 1); // neutraliza o espelhamento
+    ctx.fillStyle = '#ffffff';
+    ctx.font = `${12*dpr}px sans-serif`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    // posição fixa no "lado direito" da cápsula, independentemente da direção
+    ctx.fillText('S30', w*0.12 * s.dir, 0);
+    ctx.restore();
 
     ctx.restore();
   }
 
-  function drawEnemy(e) {
+  // Inimigo menor com forma de submarino
+  function drawEnemySub(e) {
     ctx.save();
     ctx.translate(e.x, e.y);
     ctx.scale(e.dir, 1);
     const w = e.w, h = e.h;
     ctx.fillStyle = e.color;
-    roundedCapsule(-w/2, -h/2, w, h, 12*dpr); ctx.fill();
-    ctx.fillStyle = '#1a1a1a';
-    roundedCapsule(-w*0.16, -h*0.64, w*0.28, h*0.5, 6*dpr); ctx.fill();
+    roundedCapsule(-w/2, -h/2, w, h, 10*dpr); ctx.fill();
+    // torre
+    ctx.fillStyle = '#202020';
+    roundedCapsule(-w*0.12, -h*0.8, w*0.22, h*0.5, 5*dpr); ctx.fill();
+    // periscópio
+    ctx.fillRect(w*0.01, -h*1.0, 2*dpr, h*0.35);
+    ctx.beginPath(); ctx.arc(w*0.01, -h*1.02, 3*dpr, 0, Math.PI*2); ctx.fill();
+    // barbatana traseira
+    ctx.fillStyle = 'rgba(0,0,0,0.25)';
+    roundedCapsule(-w*0.48, 0, w*0.1, h*0.5, 5*dpr); ctx.fill();
     ctx.restore();
   }
 
-  function drawBoss(b) {
+  // Mergulhador mais natural (máscara, cilindro, colete e nadadeiras)
+  function drawDiver(d) {
     ctx.save();
-    ctx.translate(b.x, b.y);
-    ctx.scale(b.dir, 1);
-    const w = b.w, h = b.h;
-    // corpo
-    ctx.fillStyle = '#b9f1ff';
-    roundedCapsule(-w/2, -h/2, w, h, 26*dpr); ctx.fill();
-    // detalhes
-    ctx.fillStyle = '#3a5a6b';
-    roundedCapsule(-w*0.2, -h*0.6, w*0.4, h*0.5, 10*dpr); ctx.fill();
+    ctx.translate(d.x, d.y);
+    // corpo/colete
+    ctx.fillStyle = '#ffef8a';
+    roundedCapsule(-6*dpr, -12*dpr, 12*dpr, 24*dpr, 4*dpr); ctx.fill();
+    // cabeça + máscara
+    ctx.fillStyle = '#eec9a2';
+    ctx.beginPath(); ctx.arc(0, -16*dpr, 6*dpr, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = '#4fb9ff';
+    roundedCapsule(-7*dpr, -19*dpr, 14*dpr, 6*dpr, 3*dpr); ctx.fill();
+    // cilindro de ar
+    ctx.fillStyle = '#8ad1ff';
+    roundedCapsule(-10*dpr, -8*dpr, 6*dpr, 16*dpr, 3*dpr); ctx.fill();
+    // nadadeiras
+    ctx.fillStyle = '#ffef8a';
+    roundedCapsule(-10*dpr, 12*dpr, 8*dpr, 4*dpr, 2*dpr); ctx.fill();
+    roundedCapsule(2*dpr, 12*dpr, 8*dpr, 4*dpr, 2*dpr); ctx.fill();
     ctx.restore();
-
-    // HP bar
-    const barW = 200*dpr, barH = 10*dpr;
-    ctx.fillStyle = 'rgba(0,0,0,0.4)';
-    ctx.fillRect(b.x - barW/2, b.y - h/2 - 18*dpr, barW, barH);
-    const hpPct = Math.max(0, b.hp / b.hpMax);
-    ctx.fillStyle = '#ff5e5e';
-    ctx.fillRect(b.x - barW/2, b.y - h/2 - 18*dpr, barW * hpPct, barH);
   }
 
   function drawFish(f) {
-    ctx.save();
-    ctx.translate(f.x, f.y);
-    ctx.scale(f.dir, 1);
+    ctx.save(); ctx.translate(f.x, f.y); ctx.scale(f.dir, 1);
     const grad = ctx.createLinearGradient(-f.size, 0, f.size, 0);
-    grad.addColorStop(0, f.colorA);
-    grad.addColorStop(1, f.colorB);
+    grad.addColorStop(0, f.colorA); grad.addColorStop(1, f.colorB);
     ctx.fillStyle = grad;
-    ctx.beginPath();
-    ctx.ellipse(0, 0, f.size*1.25, f.size*0.7, 0, 0, Math.PI*2); ctx.fill();
-    ctx.beginPath();
-    ctx.moveTo(-f.size*1.25, 0);
-    ctx.lineTo(-f.size*1.9, -f.size*0.45);
-    ctx.lineTo(-f.size*1.9, f.size*0.45);
-    ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(0, 0, f.size*1.2, f.size*0.7, 0, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(-f.size*1.2, 0);
+    ctx.lineTo(-f.size*1.8, -f.size*0.45); ctx.lineTo(-f.size*1.8, f.size*0.45); ctx.closePath(); ctx.fill();
     ctx.restore();
   }
 
   function drawBullet(b) {
-    ctx.save();
-    ctx.translate(b.x, b.y);
+    ctx.save(); ctx.translate(b.x, b.y);
     ctx.fillStyle = b.enemy ? '#ff9a9a' : '#a2f3ff';
     roundedCapsule(-5*dpr, -2*dpr, 10*dpr, 4*dpr, 2*dpr); ctx.fill();
     ctx.restore();
   }
-
   function drawPowerup(p) {
-    ctx.save();
-    ctx.translate(p.x, p.y);
+    ctx.save(); ctx.translate(p.x, p.y);
     ctx.fillStyle = p.type === 'oxygen' ? '#6dffb8' : '#ffd23d';
-    roundedCapsule(-10*dpr, -6*dpr, 20*dpr, 12*dpr, 6*dpr);
-    ctx.fill();
+    roundedCapsule(-10*dpr, -6*dpr, 20*dpr, 12*dpr, 6*dpr); ctx.fill();
     ctx.restore();
   }
 
+  // Spawns / Helpers
   function spawnFish() {
     const size = (6 + Math.random()*10)*dpr;
     const y = surfaceHeight + (Math.random()*(H - surfaceHeight - 40*dpr)) ;
@@ -273,43 +282,38 @@
     const palette = Math.random() < 0.5 ? ['#58d3ff', '#53ff93'] : ['#5db1ff', '#88ffd2'];
     fishes.push({x, y, size, dir, speed, colorA: palette[0], colorB: palette[1]});
   }
-
   function enemyColorByKills(k) {
     if (k >= 20) return '#ff2e2e';
     if (k >= 12) return '#ff7a1a';
     if (k >= 6)  return '#ffd23d';
     return '#ffffff';
   }
-
   function spawnEnemy() {
     const y = surfaceHeight + 40*dpr + Math.random()*(H - surfaceHeight - 140*dpr);
     const dir = Math.random() < 0.5 ? -1 : 1;
     const x = dir === 1 ? -60*dpr : W + 60*dpr;
     const baseSpeed = (0.6 + wave*0.1) + Math.min(2.0, killCount * 0.04);
     const speed = baseSpeed * dpr * dir;
-    const w = 76 * dpr, h = 28 * dpr;
+    const w = 60 * dpr, h = 22 * dpr; // menor
     const color = enemyColorByKills(killCount);
     enemies.push({x, y, w, h, dir, speed, color, hp: 1});
   }
-
   function spawnDiver() {
     const x = 60*dpr + Math.random()*(W - 120*dpr);
     const y = surfaceHeight + 60*dpr + Math.random()*(H - surfaceHeight - 160*dpr);
     divers.push({x, y});
   }
-
   function spawnPowerup() {
     const type = Math.random() < 0.5 ? 'oxygen' : 'double';
     const x = 60*dpr + Math.random()*(W - 120*dpr);
     const y = surfaceHeight + 60*dpr + Math.random()*(H - surfaceHeight - 160*dpr);
     powerups.push({x, y, type, vy: (Math.random()*0.2-0.1)*dpr});
   }
-
   function spawnBoss() {
     const y = surfaceHeight + 120*dpr;
     const dir = -1;
     const x = W + 200*dpr;
-    boss = { x, y, w: 240*dpr, h: 80*dpr, dir, speed: 0.8*dpr*dir, hp: 20 + wave*8, hpMax: 20 + wave*8, fireTimer: 0 };
+    boss = { x, y, w: 220*dpr, h: 72*dpr, dir, speed: 0.8*dpr*dir, hp: 20 + wave*8, hpMax: 20 + wave*8, fireTimer: 0 };
   }
 
   function fire(from, dir, enemy=false, spread=0) {
@@ -326,25 +330,18 @@
       bullets.push(bullet(6*dpr));
       bullets.push(bullet(-6*dpr));
     }
-    if (soundOn) {
-      try { (enemy ? sndExplosion : sndTorpedo).currentTime = 0; (enemy ? sndExplosion : sndTorpedo).play(); } catch(e){}
-    }
+    if (soundOn && sndTorpedo) { try { sndTorpedo.currentTime = 0; sndTorpedo.play(); } catch(e){} }
   }
-
   function explode(x, y, color='#a2f3ff', amount=10) {
     for (let i=0;i<amount;i++) {
-      particles.push({
-        x, y,
-        vx: (Math.random()-0.5)*2*dpr,
-        vy: (Math.random()-0.5)*2*dpr,
-        life: 600 + Math.random()*400,
-        color,
-        size: 2*dpr
+      particles.push({ x, y,
+        vx: (Math.random()-0.5)*2*dpr, vy: (Math.random()-0.5)*2*dpr,
+        life: 600 + Math.random()*400, color, size: 2*dpr
       });
     }
   }
 
-  // Input teclado
+  // Input
   window.addEventListener('keydown', (e) => {
     if (e.code === 'Space') { key['Space'] = true; e.preventDefault(); }
     else key[e.code] = true;
@@ -354,7 +351,7 @@
     else key[e.code] = false;
   });
 
-  // Joystick móvel
+  // Joystick
   (function setupJoystick(){
     const joy = mobile.joystick, stick = mobile.stick;
     function setStick(x,y) { stick.style.left = x + 'px'; stick.style.top = y + 'px'; }
@@ -378,8 +375,6 @@
     joy.addEventListener('touchcancel', end);
     resetStick();
   })();
-
-  // Botão de fogo mobile
   mobile.fireBtn.addEventListener('touchstart', () => { mobile.firing = true; }, {passive:true});
   mobile.fireBtn.addEventListener('touchend', () => { mobile.firing = false; }, {passive:true});
 
@@ -388,10 +383,16 @@
     if (!running) {
       reset();
       running = true; paused = false;
-      try { if (soundOn) await sndSonar.play(); } catch(e) {}
+      initAudioCtx();
+      if (soundOn && !sonarTimer) {
+        sonarPing();
+        sonarTimer = setInterval(() => { if (running && !paused) sonarPing(); }, 2500);
+      }
       lastTime = performance.now();
       requestAnimationFrame(loop);
-    } else { reset(); }
+    } else {
+      reset();
+    }
   });
   btnPause.addEventListener('click', () => {
     if (!running) return;
@@ -400,6 +401,7 @@
     if (!paused) lastTime = performance.now();
   });
 
+  // Utils
   function rectsOverlap(a, b) {
     return !(a.x + a.w/2 < b.x - b.w/2 ||
              a.x - a.w/2 > b.x + b.w/2 ||
@@ -433,7 +435,7 @@
     // Oxigênio
     if (player.y <= surfaceHeight + player.h/2 + 2*dpr) {
       player.ox = Math.min(player.oxMax, player.ox + 12.5 * dt / 1000);
-      if (soundOn && Math.random() < 0.02) { try { sndOxygen.currentTime = 0; sndOxygen.play(); } catch(e){} }
+      if (soundOn && sndOxygen && Math.random() < 0.02) { try { sndOxygen.currentTime = 0; sndOxygen.play(); } catch(e){} }
     } else {
       player.ox -= 3.2 * dt / 1000;
       if (player.ox <= 0) { gameOver(); return; }
@@ -446,7 +448,7 @@
       player.fireCooldown = player.doubleShot ? 150 : 180;
     }
 
-    // Atualiza power-up ativo
+    // Power-up ativo
     if (player.doubleShot) {
       player.doubleShotTimer -= dt;
       if (player.doubleShotTimer <= 0) player.doubleShot = false;
@@ -457,18 +459,16 @@
     bullets = bullets.filter(b => b.x > -100*dpr && b.x < W + 100*dpr);
 
     // Partículas
-    particles.forEach(p => {
-      p.x += p.vx;
-      p.y += p.vy;
-      p.life -= dt;
-    });
+    particles.forEach(p => { p.x += p.vx; p.y += p.vy; p.life -= dt; });
     particles = particles.filter(p => p.life > 0);
 
     // Inimigos
     enemies.forEach(e => {
       e.x += e.speed * dt * 0.06;
       const pShoot = (0.0015 + wave*0.0004) + killCount*0.00015;
-      if (Math.random() < pShoot) fire(e, e.dir, true);
+      if (Math.random() < pShoot) {
+        enemyBullets.push({ x: e.x + (e.dir>0 ? e.w*0.35 : -e.w*0.35), y: e.y, vx: 3.2*dpr*e.dir, vy: 0, enemy: true });
+      }
     });
     enemies = enemies.filter(e => e.x > -140*dpr && e.x < W + 140*dpr);
 
@@ -491,14 +491,10 @@
     enemyBullets.forEach(b => { b.x += b.vx * dt * 0.1; b.y += b.vy * dt * 0.1; });
     enemyBullets = enemyBullets.filter(b => b.x > -120*dpr && b.x < W + 120*dpr && b.y > surfaceHeight && b.y < H);
 
-    // Peixes decor
+    // Peixes / Mergulhadores / Powerups
     fishes.forEach(f => { f.x += f.speed * dt * 0.06; });
     fishes = fishes.filter(f => f.x > -100*dpr && f.x < W + 100*dpr);
-
-    // Mergulhadores
     divers.forEach(d => { d.y += Math.sin(Date.now()/500 + d.x*0.01) * 0.08 * dpr; });
-
-    // Powerups
     powerups.forEach(p => { p.y += p.vy; p.vy += (Math.random()*0.04 - 0.02)*dpr; });
     powerups = powerups.filter(p => p.y > surfaceHeight && p.y < H);
 
@@ -514,7 +510,8 @@
       if (spawnTimers.power <= 0) { spawnPowerup(); spawnTimers.power = 12000 + Math.random()*8000; }
     }
 
-    // Colisões: balas do player vs inimigos
+    // Colisões
+    // player vs inimigos (balas do player)
     for (let i = enemies.length-1; i>=0; i--) {
       const e = enemies[i];
       const eRect = {x:e.x, y:e.y, w:e.w, h:e.h};
@@ -527,38 +524,33 @@
       }
       if (hit) {
         enemies.splice(i,1);
-        score += 10;
-        killCount += 1;
-        if (soundOn) { try { sndExplosion.currentTime = 0; sndExplosion.play(); } catch(e){} }
+        score += 10; killCount += 1;
+        if (soundOn && sndExplosion) { try { sndExplosion.currentTime = 0; sndExplosion.play(); } catch(e){} }
         toKillThisWave -= 1;
         if (toKillThisWave <= 0 && !boss) spawnBoss();
       }
     }
 
-    // Colisões: balas do player vs boss
+    // player vs boss
     if (boss) {
-      const bRect = {x:boss.x, y:boss.y, w:boss.w, h:boss.h};
+      const bb = {x:boss.x, y:boss.y, w:boss.w, h:boss.h};
       for (let j = bullets.length-1; j>=0; j--) {
-        const b = bullets[j];
-        if (b.enemy) continue;
+        const b = bullets[j]; if (b.enemy) continue;
         const r = {x:b.x, y:b.y, w:10*dpr, h:4*dpr};
-        if (rectsOverlap(bRect, r)) {
+        if (rectsOverlap(bb, r)) {
           bullets.splice(j,1);
-          boss.hp -= 1;
-          explode(b.x, b.y, '#a2f3ff', 5);
+          boss.hp -= 1; explode(b.x, b.y, '#a2f3ff', 5);
           if (boss.hp <= 0) {
             explode(boss.x, boss.y, '#ff9a9a', 30);
             score += 100;
-            if (soundOn) { try { sndExplosion.currentTime = 0; sndExplosion.play(); } catch(e){} }
-            boss = null;
-            wave += 1;
-            toKillThisWave = 10 + wave*4;
+            if (soundOn && sndExplosion) { try { sndExplosion.currentTime = 0; sndExplosion.play(); } catch(e){} }
+            boss = null; wave += 1; toKillThisWave = 10 + wave*4;
           }
         }
       }
     }
 
-    // Colisão: tiros inimigos vs player
+    // tiros inimigos vs player
     const pRect = {x:player.x, y:player.y, w:player.w, h:player.h};
     for (let i = enemyBullets.length-1; i>=0; i--) {
       const b = enemyBullets[i];
@@ -567,24 +559,22 @@
         enemyBullets.splice(i,1);
         player.ox = Math.max(0, player.ox - 15);
         explode(player.x, player.y, '#a2f3ff', 8);
-        if (soundOn) { try { sndExplosion.currentTime = 0; sndExplosion.play(); } catch(e){} }
+        if (soundOn && sndExplosion) { try { sndExplosion.currentTime = 0; sndExplosion.play(); } catch(e){} }
         if (player.ox <= 0) { gameOver(); return; }
       }
     }
 
-    // Resgate
+    // resgate
     for (let i = divers.length-1; i>=0; i--) {
       const d = divers[i];
       const dRect = {x:d.x, y:d.y, w:12*dpr, h:24*dpr};
       if (rectsOverlap(pRect, dRect)) {
-        divers.splice(i,1);
-        rescued += 1;
-        score += 5;
-        if (soundOn) { try { sndRescue.currentTime = 0; sndRescue.play(); } catch(e){} }
+        divers.splice(i,1); rescued += 1; score += 5;
+        if (soundOn && sndRescue) { try { sndRescue.currentTime = 0; sndRescue.play(); } catch(e){} }
       }
     }
 
-    // Coleta de Powerups
+    // powerups
     for (let i = powerups.length-1; i>=0; i--) {
       const p = powerups[i];
       const r = {x:p.x, y:p.y, w:20*dpr, h:12*dpr};
@@ -592,10 +582,9 @@
         powerups.splice(i,1);
         if (p.type === 'oxygen') {
           player.ox = Math.min(player.oxMax, player.ox + 35);
-          if (soundOn) { try { sndOxygen.currentTime = 0; sndOxygen.play(); } catch(e){} }
+          if (soundOn && sndOxygen) { try { sndOxygen.currentTime = 0; sndOxygen.play(); } catch(e){} }
         } else {
-          player.doubleShot = true;
-          player.doubleShotTimer = 10000; // 10s
+          player.doubleShot = true; player.doubleShotTimer = 10000;
         }
       }
     }
@@ -615,17 +604,25 @@
     }
 
     fishes.forEach(drawFish);
-    divers.forEach(d => {
+    divers.forEach(drawDiver);
+    enemies.forEach(drawEnemySub);
+    if (boss) { // simples boss visual (mantido)
       ctx.save();
-      ctx.translate(d.x, d.y);
-      ctx.fillStyle = '#ffef8a';
-      roundedCapsule(-6*dpr, -12*dpr, 12*dpr, 24*dpr, 4*dpr); ctx.fill();
-      ctx.fillStyle = '#ffe0b3';
-      ctx.beginPath(); ctx.arc(0, -16*dpr, 6*dpr, 0, Math.PI*2); ctx.fill();
+      // corpo
+      ctx.translate(boss.x, boss.y); ctx.scale(boss.dir, 1);
+      roundedCapsule(-boss.w/2, -boss.h/2, boss.w, boss.h, 24*dpr);
+      ctx.fillStyle = '#b9f1ff'; ctx.fill();
+      ctx.fillStyle = '#3a5a6b';
+      roundedCapsule(-boss.w*0.2, -boss.h*0.6, boss.w*0.4, boss.h*0.5, 10*dpr); ctx.fill();
       ctx.restore();
-    });
-    enemies.forEach(drawEnemy);
-    if (boss) drawBoss(boss);
+      // barra de vida
+      const barW = 200*dpr, barH = 10*dpr;
+      ctx.fillStyle = 'rgba(0,0,0,0.4)';
+      ctx.fillRect(boss.x - barW/2, boss.y - boss.h/2 - 18*dpr, barW, barH);
+      const hpPct = Math.max(0, boss.hp / boss.hpMax);
+      ctx.fillStyle = '#ff5e5e'; ctx.fillRect(boss.x - barW/2, boss.y - boss.h/2 - 18*dpr, barW * hpPct, barH);
+    }
+
     bullets.forEach(drawBullet);
     enemyBullets.forEach(drawBullet);
     powerups.forEach(drawPowerup);
@@ -638,7 +635,7 @@
       ctx.globalAlpha = 1;
     });
 
-    drawSubmarine(player);
+    drawPlayerSub(player);
   }
 
   function loop(t) {
@@ -648,23 +645,16 @@
     if (!paused) { update(dt); draw(); }
     else {
       draw();
-      ctx.fillStyle = 'rgba(0,0,0,0.45)';
-      ctx.fillRect(0,0,W,H);
-      ctx.fillStyle = '#fff';
-      ctx.font = (28*dpr) + 'px sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText('Pausado', W/2, H/2);
+      ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.fillRect(0,0,W,H);
+      ctx.fillStyle = '#fff'; ctx.font = (28*dpr) + 'px sans-serif';
+      ctx.textAlign = 'center'; ctx.fillText('Pausado', W/2, H/2);
     }
     requestAnimationFrame(loop);
   }
 
   // Ranking Local
-  function loadRanking() {
-    try { return JSON.parse(localStorage.getItem('subRescueRanking') || '[]'); } catch(e){ return []; }
-  }
-  function saveRanking(list) {
-    try { localStorage.setItem('subRescueRanking', JSON.stringify(list)); } catch(e){}
-  }
+  function loadRanking() { try { return JSON.parse(localStorage.getItem('subRescueRanking') || '[]'); } catch(e){ return []; } }
+  function saveRanking(list) { try { localStorage.setItem('subRescueRanking', JSON.stringify(list)); } catch(e){} }
   function showRanking() {
     const list = loadRanking().sort((a,b) => b.score - a.score).slice(0,10);
     rankList.innerHTML = '';
@@ -674,14 +664,10 @@
       rankList.appendChild(li);
     });
   }
-
   function openOverlay(title, stats, askName) {
-    ovTitle.textContent = title;
-    ovStats.textContent = stats;
-    ovInput.classList.toggle('hidden', !askName);
-    playerNameInput.value = '';
-    showRanking();
-    overlay.classList.remove('hidden');
+    ovTitle.textContent = title; ovStats.textContent = stats;
+    ovInput.classList.toggle('hidden', !askName); playerNameInput.value = '';
+    showRanking(); overlay.classList.remove('hidden');
   }
   function closeOverlay() { overlay.classList.add('hidden'); }
 
@@ -689,16 +675,13 @@
   btnClose.addEventListener('click', closeOverlay);
   btnSaveScore.addEventListener('click', () => {
     const name = (playerNameInput.value || 'Player').slice(0,20);
-    const list = loadRanking();
-    list.push({ name, score, wave });
-    saveRanking(list);
-    showRanking();
-    ovInput.classList.add('hidden');
+    const list = loadRanking(); list.push({ name, score, wave }); saveRanking(list);
+    showRanking(); ovInput.classList.add('hidden');
   });
 
   function gameOver() {
     running = false;
-    try { sndSonar.pause(); } catch(e){}
+    if (sonarTimer) { clearInterval(sonarTimer); sonarTimer = null; }
     draw();
     openOverlay(
       'Fim de Jogo',
@@ -706,5 +689,5 @@
       true
     );
   }
-
 })();
+
