@@ -1,0 +1,68 @@
+* { box-sizing: border-box; }
+html, body {
+  margin: 0; padding: 0;
+  background: #03121e;
+  color: #e8f7ff;
+  font-family: system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, Cantarell, Noto Sans, Helvetica, Arial, 
+               'Apple Color Emoji','Segoe UI Emoji';
+  height: 100%;
+  overflow: hidden;
+}
+#game {
+  display: block;
+  width: 100vw; height: 100vh;
+  background: linear-gradient(#2c5770 0%, #0a2636 20%, #05202f 80%);
+}
+#hud {
+  position: absolute; top: 10px; left: 10px; right: 10px;
+  display: flex; gap: 12px; align-items: center; z-index: 10;
+  background: rgba(0,0,0,0.25);
+  padding: 8px 12px; border-radius: 12px; backdrop-filter: blur(2px);
+}
+#hud .stat { margin-right: 10px; white-space: nowrap; }
+#oxygenBar {
+  position: relative; width: 220px; height: 16px; border-radius: 10px;
+  background: rgba(255,255,255,0.15); overflow: hidden; border: 1px solid rgba(255,255,255,0.2);
+}
+#oxygenFill { height: 100%; width: 100%; background: linear-gradient(90deg, #3bd1ff, #6dffb8); }
+#powerups { min-width: 140px; text-align: center; font-weight: 700; }
+#powerupText { color: #6dffb8; text-shadow: 0 0 6px rgba(109,255,184,0.6); }
+
+#hud .buttons { margin-left: auto; display: flex; gap: 8px; }
+#hud button {
+  background: #0e5a76; color: white; border: 0; padding: 8px 12px; border-radius: 10px;
+  cursor: pointer; font-weight: 600;
+}
+#hud button:hover { filter: brightness(1.1); }
+
+#mobileControls {
+  position: absolute; bottom: 20px; left: 20px; right: 20px; z-index: 12;
+  display: flex; justify-content: space-between; align-items: center; gap: 20px;
+}
+#joystick { width: 120px; height: 120px; border-radius: 50%; background: rgba(255,255,255,0.1);
+  position: relative; border: 2px solid rgba(255,255,255,0.25); touch-action: none; }
+#stick { width: 56px; height: 56px; border-radius: 50%; background: rgba(255,255,255,0.3);
+  position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%); }
+#btnFire {
+  width: 120px; height: 120px; border-radius: 50%;
+  background: #b01a1a; color: white; border: 2px solid rgba(255,255,255,0.25);
+  font-size: 20px; font-weight: 800; letter-spacing: 1px; touch-action: none;
+}
+@media (min-width: 900px) { #mobileControls { display: none; } }
+
+/* Overlay ranking/gameover */
+#overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.55); display: grid; place-items: center; z-index: 20; }
+#overlay.hidden { display: none; }
+.panel {
+  width: min(92vw, 520px);
+  background: #092233;
+  border: 1px solid rgba(255,255,255,0.2);
+  border-radius: 14px; padding: 16px 18px;
+  box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+}
+.panel h2, .panel h3 { margin: 8px 0; }
+.panel ol { padding-left: 20px; }
+.row { display: flex; gap: 8px; justify-content: flex-end; }
+.panel input { width: 100%; padding: 8px 10px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.2); background: #0a2b3f; color: #e8f7ff; }
+.panel button { background: #0e5a76; color: #fff; border: 0; padding: 8px 12px; border-radius: 10px; cursor: pointer; font-weight: 600; }
+.panel button:hover { filter: brightness(1.1); }
