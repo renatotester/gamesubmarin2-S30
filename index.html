@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
-  <title>Submarine Rescue — v3 (ajustada)</title>
+  <title>Submarine Rescue — v3 (torpedos + áudio)</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -28,13 +28,9 @@
     <button id="btnFire">Fogo</button>
   </div>
 
-  <!-- Se não tiver os .wav, pode remover estas tags -->
-  <audio id="sndTorpedo" src="assets/sounds/torpedo.wav" preload="auto"></audio>
-  <audio id="sndExplosion" src="assets/sounds/explosion.wav" preload="auto"></audio>
-  <audio id="sndRescue" src="assets/sounds/rescue.wav" preload="auto"></audio>
-  <audio id="sndOxygen" src="assets/sounds/oxygen.wav" preload="auto"></audio>
+  <!-- Tags de áudio são opcionais; todo som também roda por WebAudio -->
+  <!-- <audio id="sndTorpedo" src="assets/sounds/torpedo.wav" preload="auto"></audio> -->
 
-  <!-- Overlay de ranking / fim de jogo -->
   <div id="overlay" class="hidden">
     <div class="panel">
       <h2 id="ovTitle">Fim de Jogo</h2>
@@ -56,4 +52,3 @@
   <script src="js/game.js"></script>
 </body>
 </html>
-
