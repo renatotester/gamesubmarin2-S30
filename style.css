@@ -66,3 +66,4 @@ html, body {
 .panel input { width: 100%; padding: 8px 10px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.2); background: #0a2b3f; color: #e8f7ff; }
 .panel button { background: #0e5a76; color: #fff; border: 0; padding: 8px 12px; border-radius: 10px; cursor: pointer; font-weight: 600; }
 .panel button:hover { filter: brightness(1.1); }
+
