@@ -20,7 +20,3 @@ Baixe o projeto e abra o `index.html` no navegador.
 ## Tecnologias
 
 HTML, CSS e JavaScript, sem bibliotecas.
-
-## Veja também
-
-[Submarino Tupi: A Caçada](https://github.com/renatotester/gamesubmarine30), outro jogo de submarino, com código e regras diferentes.
